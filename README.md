@@ -294,4 +294,9 @@ make vet        # go vet, for each platform bound
 make test       # go test -race
 make lint       # golangci-lint
 make tidy       # go mod tidy, for the library and for the tools
+make release    # tag the next version on main and push it; BUMP=minor to choose
 ```
+
+A release is a tag: [svu](https://github.com/caarlos0/svu) picks the next
+version, at least a patch above the last, and pushing the tag runs CI and then
+GoReleaser, which publishes the archives and packages to the GitHub release.

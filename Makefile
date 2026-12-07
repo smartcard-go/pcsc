@@ -1,6 +1,6 @@
 OSES := darwin linux windows
 
-.PHONY: generate vet test bench cover vuln licenses notices lint tidy
+.PHONY: generate vet test bench cover vuln licenses notices lint tidy release
 
 generate:
 	go generate ./...
@@ -55,3 +55,18 @@ lint:
 tidy:
 	go mod tidy
 	cd tools && go mod tidy
+
+# Tag the next version on main and push it, which starts the release workflow.
+# BUMP is next (the default: what svu works out from the commits, at least a
+# patch), or patch, minor or major. The tag is lightweight, so it carries no
+# tagger name or address.
+BUMP ?= next
+
+release:
+	@test "$$(git branch --show-current)" = main || { echo "release from main" >&2; exit 1; }
+	@test -z "$$(git status --porcelain)" || { echo "the working tree has changes" >&2; exit 1; }
+	@git fetch --quiet --tags origin main
+	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "main differs from origin/main: pull or push first" >&2; exit 1; }
+	@tag=$$(go tool -modfile=tools/go.mod svu $(BUMP)) && \
+	echo "tagging $$tag at $$(git rev-parse --short HEAD)" && \
+	git tag "$$tag" && git push origin "$$tag"
