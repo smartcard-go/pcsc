@@ -69,7 +69,11 @@ jobs:
   vuln:
     runs-on: ubuntu-latest
     steps:
+      # The action's own checkout makes a SHA-1 repository, which cannot hold
+      # this SHA-256 one's commits, so the checkout is done here instead.
+      - uses: actions/checkout@v7
       - uses: golang/govulncheck-action@v1
         with:
           go-version-file: go.mod
           go-package: ./...
+          repo-checkout: false
