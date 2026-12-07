@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/smartcard-go/pcsc/security/advisories/new
+    about: Privately, so that it can be fixed before it is public.
+  - name: Ask a question
+    url: https://github.com/smartcard-go/pcsc/discussions
+    about: How to use the library or the pcsc command.

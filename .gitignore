@@ -1,0 +1,22 @@
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+*.coverprofile
+profile.cov
+.env
+.claude/
+THIRD_PARTY_LICENSES/
+dist/
+
+# Editors and the OS
+.idea/
+.DS_Store
+
+# go build ./cmd/pcsc, run from the repository or its own directory
+/pcsc
+/cmd/pcsc/pcsc

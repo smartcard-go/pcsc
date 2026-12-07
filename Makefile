@@ -1,0 +1,56 @@
+OSES := darwin linux windows
+
+.PHONY: generate vet test bench cover vuln licenses notices lint tidy
+
+generate:
+	go generate ./...
+
+# The platform code is only built for its own OS, so vet each one.
+vet:
+	@for os in $(OSES); do GOOS=$$os go vet ./... || exit 1; done
+
+test:
+	go test -race ./...
+
+bench:
+	go test -run '^$$' -bench . -benchmem ./...
+
+cover:
+	go test -cover ./...
+
+# Needs the network, for the vulnerability database.
+vuln:
+	govulncheck ./...
+
+LICENSES_ALLOWED := Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MIT
+
+# The organization's own modules are not third parties: their license is
+# LICENSE.
+OWN := github.com/smartcard-go
+
+# Every dependency's license must be one this project may ship under, for every
+# OS it binds. The tool is built once, for this machine, and run for each OS.
+licenses:
+	@tool=$$(go tool -modfile=tools/go.mod -n go-licenses); \
+	for os in $(OSES); do \
+		GOOS=$$os GOARCH=amd64 $$tool check ./... --ignore $(OWN) --allowed_licenses=$(LICENSES_ALLOWED) || exit 1; \
+	done
+
+# The license texts that go with the released binaries: MIT and Apache-2.0 both
+# ask for them to be shipped alongside. Each OS links a different set, Windows
+# golang.org/x/sys among them, so every OS's are gathered into one tree.
+notices:
+	@tool=$$(go tool -modfile=tools/go.mod -n go-licenses); tmp=$$(mktemp -d); \
+	rm -rf $(CURDIR)/THIRD_PARTY_LICENSES; \
+	for os in $(OSES); do \
+		GOOS=$$os GOARCH=amd64 $$tool save ./cmd/pcsc --ignore $(OWN) --save_path=$$tmp/$$os --force || exit 1; \
+		mkdir -p $(CURDIR)/THIRD_PARTY_LICENSES && cp -R $$tmp/$$os/. $(CURDIR)/THIRD_PARTY_LICENSES/; \
+	done; \
+	rm -rf $$tmp
+
+lint:
+	golangci-lint run ./...
+
+tidy:
+	go mod tidy
+	cd tools && go mod tidy

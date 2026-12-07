@@ -1,0 +1,31 @@
+name: Bug report
+description: The library or the pcsc command does something it should not, or fails to do something it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `pcsc check` answers most of the first questions about a reader and card. Install it with
+        `go install github.com/smartcard-go/pcsc/cmd/pcsc@latest`, or take it from a release.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A short program that shows it helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of `pcsc check`
+      description: Run with the reader and card involved. Its first line names the version and platform.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Reader and card
+      placeholder: YubiKey 5 NFC; or an Identiv uTrust 3700 F with a PIV card
+    validations:
+      required: true
