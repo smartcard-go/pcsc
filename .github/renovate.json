@@ -1,11 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>smartcard-go/renovate-config"],
-  "packageRules": [
-    {
-      "description": "Pinned in go.mod: go-licenses v1.6.0 breaks against later versions.",
-      "matchPackageNames": ["github.com/google/licenseclassifier", "github.com/otiai10/copy"],
-      "enabled": false
-    }
-  ]
+  "extends": ["local>smartcard-go/renovate-config"]
 }
