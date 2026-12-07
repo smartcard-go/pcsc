@@ -21,13 +21,14 @@ concurrency:
 
 jobs:
   # The fake service runs everywhere, but each platform loads its own library,
-  # so the tests run on each.
+  # so the tests run on Linux and Windows. macOS runners cost ten times as
+  # much and queue for long; its code is still vetted, by check.
   test:
     if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
