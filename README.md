@@ -31,7 +31,7 @@ for macOS, Linux and Windows, and `.deb` and `.rpm` packages. Each carries a
 record of the workflow and commit that built it, which you can check:
 
 ```
-gh attestation verify pcsc_Linux_x86_64.tar.gz --repo smartcard-go/pcsc
+gh attestation verify pcsc_Linux_x86_64.tar.gz --owner smartcard-go
 ```
 
 ## Requirements
