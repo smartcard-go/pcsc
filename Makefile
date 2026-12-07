@@ -44,7 +44,8 @@ notices:
 	rm -rf $(CURDIR)/THIRD_PARTY_LICENSES; \
 	for os in $(OSES); do \
 		GOOS=$$os GOARCH=amd64 $$tool save ./cmd/pcsc --ignore $(OWN) --save_path=$$tmp/$$os --force || exit 1; \
-		mkdir -p $(CURDIR)/THIRD_PARTY_LICENSES && cp -R $$tmp/$$os/. $(CURDIR)/THIRD_PARTY_LICENSES/; \
+		chmod -R u+w $$tmp/$$os; \
+		mkdir -p $(CURDIR)/THIRD_PARTY_LICENSES && cp -R $$tmp/$$os/. $(CURDIR)/THIRD_PARTY_LICENSES/ || exit 1; \
 	done; \
 	rm -rf $$tmp
 
