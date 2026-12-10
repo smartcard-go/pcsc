@@ -2,7 +2,6 @@ package pcsc
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"sync"
@@ -79,7 +78,7 @@ func (t *Tx) Status() (Status, error) {
 		case <-c.inflight:
 			c.inflight = nil
 		default:
-			return Status{}, errors.New("pcsc: the card still has an earlier command")
+			return Status{}, ErrPendingCommand
 		}
 	}
 	return c.link.status()
