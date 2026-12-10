@@ -131,21 +131,29 @@ func (b *binding[H, D]) ListGroups(ctx Context) ([]string, error) {
 // multiString reads a NUL-separated list from a call that first reports the size
 // it needs, then fills a buffer of that size.
 func multiString[D wordType](op string, call func(buf *byte, n *D) D) ([]string, error) {
-	var length D
-	if err := check(op, call(nil, &length)); err != nil {
-		return nil, err
+	const insufficientBuffer = 0x80100008
+	for range 4 {
+		var length D
+		if err := check(op, call(nil, &length)); err != nil {
+			return nil, err
+		}
+		if length == 0 {
+			return nil, nil
+		}
+		buf := make([]byte, length)
+		rc := call(&buf[0], &length)
+		if uint32(rc) == insufficientBuffer {
+			continue
+		}
+		if err := check(op, rc); err != nil {
+			return nil, err
+		}
+		if uint64(length) > uint64(len(buf)) {
+			return nil, fmt.Errorf("%s: the service reported %d bytes into a %d-byte buffer", op, length, len(buf))
+		}
+		return parseMultiString(buf[:length]), nil
 	}
-	if length == 0 {
-		return nil, nil
-	}
-	buf := make([]byte, length)
-	if err := check(op, call(&buf[0], &length)); err != nil {
-		return nil, err
-	}
-	if int(length) > len(buf) {
-		return nil, fmt.Errorf("%s: the service reported %d bytes into a %d-byte buffer", op, length, len(buf))
-	}
-	return parseMultiString(buf[:length]), nil
+	return nil, &Failure{Op: op, Code: insufficientBuffer}
 }
 
 func parseMultiString(b []byte) []string {

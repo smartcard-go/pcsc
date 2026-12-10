@@ -61,6 +61,13 @@ func (c *Conn) Do[T any](ctx context.Context, work func(*Tx) (T, error), opts ..
 	return out, nil
 }
 
+// Transact holds the card for the length of work, as [Conn.Do] does when work
+// returns only an error. Having a non-generic method allows *Conn to satisfy
+// transport interfaces such as github.com/smartcard-go/piv.Transport[*Tx].
+func (c *Conn) Transact(ctx context.Context, work func(*Tx) error) error {
+	return c.run(ctx, work, nil)
+}
+
 var errPanicked = errors.New("pcsc: the transaction's work panicked")
 
 func (c *Conn) run(ctx context.Context, work func(*Tx) error, opts []TxOption) error {
