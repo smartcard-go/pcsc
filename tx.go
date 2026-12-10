@@ -1,6 +1,7 @@
 package pcsc
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io/fs"
@@ -35,13 +36,15 @@ func (t *Tx) Transmit(ctx context.Context, command []byte) ([]byte, error) {
 	if t.conn.link.cfg.share == Direct {
 		return nil, ErrDirect
 	}
-	return t.exchange(ctx, "transmit", command, func(c *link) ([]byte, error) { return c.transmit(command) })
+	cmd := bytes.Clone(command)
+	return t.exchange(ctx, "transmit", cmd, func(c *link) ([]byte, error) { return c.transmit(cmd) })
 }
 
 // Control sends a command to the reader itself, as a driver escape. It is
 // bounded as [Tx.Transmit] is.
 func (t *Tx) Control(ctx context.Context, code ControlCode, in []byte) ([]byte, error) {
-	return t.exchange(ctx, "control", in, func(c *link) ([]byte, error) { return c.control(code, in) })
+	buf := bytes.Clone(in)
+	return t.exchange(ctx, "control", buf, func(c *link) ([]byte, error) { return c.control(code, buf) })
 }
 
 // Attribute reads a property of the reader or card, such as its vendor name. The
@@ -56,8 +59,9 @@ func (t *Tx) Attribute(ctx context.Context, a Attribute) ([]byte, error) {
 // and the rest fail with [ErrUnsupportedFeature]. It is bounded as [Tx.Transmit]
 // is.
 func (t *Tx) SetAttribute(ctx context.Context, a Attribute, value []byte) error {
-	_, err := t.exchange(ctx, "set attribute "+a.String(), value, func(c *link) ([]byte, error) {
-		return nil, c.setAttribute(a, value)
+	buf := bytes.Clone(value)
+	_, err := t.exchange(ctx, "set attribute "+a.String(), buf, func(c *link) ([]byte, error) {
+		return nil, c.setAttribute(a, buf)
 	})
 	return err
 }
