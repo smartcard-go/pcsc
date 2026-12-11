@@ -111,11 +111,24 @@ func (b *binding[H, D]) Cancel(ctx Context) error {
 	return check("cancel", b.fn.cancel(H(ctx)))
 }
 
+const (
+	// maxMultiString bounds the size of reader/group lists allocated from PC/SC.
+	maxMultiString = 1 << 20
+	// maxAttributeSize bounds the size of an attribute buffer allocated from PC/SC.
+	maxAttributeSize = 64 << 10
+	// maxStatusReaderLen and maxStatusATRLen bound Status buffer allocations.
+	maxStatusReaderLen = 64 << 10
+	maxStatusATRLen    = 4 << 10
+)
+
 // ListReaders reads SCardListReaders's multi-string: NUL-separated names
 // ended by an empty one.
 func (b *binding[H, D]) ListReaders(ctx Context, group string) ([]string, error) {
 	var groups *byte
 	if group != "" {
+		if strings.IndexByte(group, 0) >= 0 {
+			return nil, fmt.Errorf("list readers: group name contains NUL byte: %w", fs.ErrInvalid)
+		}
 		z := append([]byte(group), 0, 0)
 		groups = &z[0]
 		defer runtime.KeepAlive(z)
@@ -131,21 +144,32 @@ func (b *binding[H, D]) ListGroups(ctx Context) ([]string, error) {
 // multiString reads a NUL-separated list from a call that first reports the size
 // it needs, then fills a buffer of that size.
 func multiString[D wordType](op string, call func(buf *byte, n *D) D) ([]string, error) {
-	var length D
-	if err := check(op, call(nil, &length)); err != nil {
-		return nil, err
+	const insufficientBuffer = 0x80100008
+	for range 4 {
+		var length D
+		if err := check(op, call(nil, &length)); err != nil {
+			return nil, err
+		}
+		if length == 0 {
+			return nil, nil
+		}
+		if uint64(length) > maxMultiString {
+			return nil, fmt.Errorf("%s: the service requested %d bytes, exceeding limit %d", op, length, maxMultiString)
+		}
+		buf := make([]byte, length)
+		rc := call(&buf[0], &length)
+		if uint32(rc) == insufficientBuffer {
+			continue
+		}
+		if err := check(op, rc); err != nil {
+			return nil, err
+		}
+		if uint64(length) > uint64(len(buf)) {
+			return nil, fmt.Errorf("%s: the service reported %d bytes into a %d-byte buffer", op, length, len(buf))
+		}
+		return parseMultiString(buf[:length]), nil
 	}
-	if length == 0 {
-		return nil, nil
-	}
-	buf := make([]byte, length)
-	if err := check(op, call(&buf[0], &length)); err != nil {
-		return nil, err
-	}
-	if int(length) > len(buf) {
-		return nil, fmt.Errorf("%s: the service reported %d bytes into a %d-byte buffer", op, length, len(buf))
-	}
-	return parseMultiString(buf[:length]), nil
+	return nil, &Failure{Op: op, Code: insufficientBuffer}
 }
 
 func parseMultiString(b []byte) []string {
@@ -223,6 +247,7 @@ func (b *binding[H, D]) Transmit(h Handle, protocol uint32, command []byte) ([]b
 	if len(command) == 0 {
 		return nil, fmt.Errorf("transmit: empty command: %w", fs.ErrInvalid)
 	}
+	defer runtime.KeepAlive(command)
 	sendPci := ioRequest[D]{Protocol: D(protocol), PciLength: D(unsafe.Sizeof(ioRequest[D]{}))}
 	return withRecv("transmit", func(recv *byte, n *D) D {
 		return b.fn.transmit(H(h), &sendPci, &command[0], D(len(command)), nil, recv, n)
@@ -233,6 +258,7 @@ func (b *binding[H, D]) Control(h Handle, code uint32, in []byte) ([]byte, error
 	var inPtr *byte
 	if len(in) > 0 {
 		inPtr = &in[0]
+		defer runtime.KeepAlive(in)
 	}
 	return withRecv("control", func(out *byte, n *D) D {
 		size := *n
@@ -241,26 +267,22 @@ func (b *binding[H, D]) Control(h Handle, code uint32, in []byte) ([]byte, error
 }
 
 // withRecv runs call with a pooled response buffer and returns a right-sized
-// copy of what it reported. Responses can be secret, so the buffer is wiped
-// before it goes back: the bytes reported on success, and all of it on a
-// failure, where how much was written is not known.
+// copy of what it reported. Responses can be secret, so the entire buffer is
+// wiped before it goes back to the pool.
 func withRecv[D wordType](op string, call func(buf *byte, n *D) D) ([]byte, error) {
 	buf := recvBuffers.get()
-	defer recvBuffers.put(buf)
 	recv := buf[:]
+	defer func() {
+		clear(recv)
+		recvBuffers.put(buf)
+	}()
 	n := D(len(recv))
 
 	err := check(op, call(&recv[0], &n))
-	var reply []byte
-	if err == nil {
-		reply, err = clip(op, recv, n)
-	}
 	if err != nil {
-		clear(recv)
 		return nil, err
 	}
-	clear(recv[:n])
-	return reply, nil
+	return clip(op, recv, n)
 }
 
 // clip is the n bytes a call reported of buf, as a copy, so that the 64 KB
@@ -278,6 +300,7 @@ func (b *binding[H, D]) SetAttribute(h Handle, id uint32, value []byte) error {
 	var p *byte
 	if len(value) > 0 {
 		p = &value[0]
+		defer runtime.KeepAlive(value)
 	}
 	return check("set attribute", b.fn.setAttrib(H(h), D(id), p, D(len(value))))
 }
@@ -287,7 +310,10 @@ func (b *binding[H, D]) Attribute(h Handle, id uint32) ([]byte, error) {
 	for range 2 {
 		n := D(len(buf))
 		err := check("get attribute", b.fn.getAttrib(H(h), D(id), &buf[0], &n))
-		if f, ok := errors.AsType[*Failure](err); ok && f.Code == insufficientBuffer && int(n) > len(buf) {
+		if f, ok := errors.AsType[*Failure](err); ok && f.Code == insufficientBuffer && uint64(n) > uint64(len(buf)) {
+			if uint64(n) > maxAttributeSize {
+				return nil, fmt.Errorf("get attribute: the driver requested %d bytes, exceeding limit %d", n, maxAttributeSize)
+			}
 			buf = make([]byte, n)
 			continue
 		}
@@ -303,6 +329,12 @@ func (b *binding[H, D]) Status(h Handle) (Status, error) {
 	var readerLen, state, proto, atrLen D
 	if err := check("status", b.fn.status(H(h), nil, &readerLen, &state, &proto, nil, &atrLen)); err != nil {
 		return Status{}, err
+	}
+	if uint64(readerLen) > maxStatusReaderLen {
+		return Status{}, fmt.Errorf("status: the service requested %d reader bytes, exceeding limit %d", readerLen, maxStatusReaderLen)
+	}
+	if uint64(atrLen) > maxStatusATRLen {
+		return Status{}, fmt.Errorf("status: the service requested %d ATR bytes, exceeding limit %d", atrLen, maxStatusATRLen)
 	}
 
 	var (

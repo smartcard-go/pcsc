@@ -9,12 +9,18 @@ import (
 )
 
 // Readers lists the attached readers, or fails with [ErrNoReadersAvailable].
-func Readers() ([]Reader, error) { return ReadersIn("") }
+func Readers() ([]Reader, error) { return ReadersContext(context.Background()) }
+
+// ReadersContext is [Readers], honoring cancellation of ctx.
+func ReadersContext(ctx context.Context) ([]Reader, error) { return ReadersInContext(ctx, "") }
 
 // ReadersIn lists the readers in a group, as [ReaderGroups] names them, or all of
 // them for "". It fails with [ErrNoReadersAvailable] when there are none.
-func ReadersIn(group string) ([]Reader, error) {
-	names, err := listed(func(svc service, ctx scard.Context) ([]string, error) { return svc.readers(ctx, group) })
+func ReadersIn(group string) ([]Reader, error) { return ReadersInContext(context.Background(), group) }
+
+// ReadersInContext is [ReadersIn], honoring cancellation of ctx.
+func ReadersInContext(ctx context.Context, group string) ([]Reader, error) {
+	names, err := listed(ctx, func(svc service, sc scard.Context) ([]string, error) { return svc.readers(sc, group) })
 	if err != nil {
 		return nil, err
 	}
@@ -26,21 +32,27 @@ func ReadersIn(group string) ([]Reader, error) {
 }
 
 // ReaderGroups names the reader groups the service keeps.
-func ReaderGroups() ([]string, error) {
-	return listed(service.groups)
+func ReaderGroups() ([]string, error) { return ReaderGroupsContext(context.Background()) }
+
+// ReaderGroupsContext is [ReaderGroups], honoring cancellation of ctx.
+func ReaderGroupsContext(ctx context.Context) ([]string, error) {
+	return listed(ctx, service.groups)
 }
 
-func listed(list func(service, scard.Context) ([]string, error)) ([]string, error) {
+func listed(ctx context.Context, list func(service, scard.Context) ([]string, error)) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	svc, err := connectService()
 	if err != nil {
 		return nil, err
 	}
-	ctx, err := svc.establish()
+	sc, err := svc.establish()
 	if err != nil {
 		return nil, err
 	}
-	names, err := list(svc, ctx)
-	if err := errors.Join(err, svc.release(ctx)); err != nil {
+	names, err := list(svc, sc)
+	if err := errors.Join(err, svc.release(sc)); err != nil {
 		return nil, err
 	}
 	return names, nil

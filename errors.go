@@ -32,6 +32,10 @@ var (
 	// connection refuses work until that exchange returns, which removing the
 	// card forces.
 	ErrAbandoned = errors.New("pcsc: the card stopped answering; the connection is abandoned until it does, or the card is removed")
+
+	// ErrPendingCommand reports [Tx.Status] called while an earlier card
+	// command on the connection has not yet returned.
+	ErrPendingCommand = errors.New("pcsc: the card still has an earlier command")
 )
 
 //go:generate go tool -modfile=tools/go.mod enumer -type=Code -linecomment -output errors_enumer.go

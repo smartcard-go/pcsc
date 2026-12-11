@@ -45,6 +45,26 @@ func ExampleConn_Do() {
 	fmt.Printf("% X\n", reply)
 }
 
+func ExampleConn_Transact() {
+	ctx := context.Background()
+	conn, err := pcsc.Reader("Example Reader 00 00").Connect(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	if err := conn.Transact(ctx, func(tx *pcsc.Tx) error {
+		reply, err := tx.Transmit(ctx, []byte{0x00, 0xA4, 0x04, 0x00})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("% X\n", reply)
+		return nil
+	}); err != nil {
+		log.Fatal(err)
+	}
+}
+
 // Tx.Fresh is how work learns that the card was reset or removed since the
 // last transaction, and so that whatever it left there is gone.
 func ExampleTx_Fresh() {

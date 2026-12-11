@@ -223,7 +223,7 @@ cannot run in parallel.
 - **Watching.** `Watch` waits on the service's own events; macOS has no
   reader-attach event, so there it lists readers again every 250 ms. It survives
   the service stopping, and a cancelled context ends it at once.
-- **Logging.** `WithLogger(slog.Logger)` logs connections, transactions and every
+- **Logging.** `WithLogger(*slog.Logger)` logs connections, transactions and every
   command, with its length and how long it took, at debug level.
 
 ## Troubleshooting

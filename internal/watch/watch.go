@@ -45,6 +45,7 @@ type Change struct {
 type Tracker struct {
 	held  map[string]Card // what each reader was last reported to hold
 	state map[string]scard.State
+	atr   map[string]string // last ATR reported for a Present card
 
 	// pnp is the PnP pseudo-reader's last state exactly as the service gave it.
 	// pcsc-lite keeps an event counter in its high word and returns at once on
@@ -53,7 +54,11 @@ type Tracker struct {
 }
 
 func New() *Tracker {
-	return &Tracker{held: map[string]Card{}, state: map[string]scard.State{}}
+	return &Tracker{
+		held:  map[string]Card{},
+		state: map[string]scard.State{},
+		atr:   map[string]string{},
+	}
 }
 
 // Sync returns the removals for readers that have gone while holding anything.
@@ -68,6 +73,7 @@ func (t *Tracker) Sync(readers []string) []Change {
 		}
 		delete(t.held, reader)
 		delete(t.state, reader)
+		delete(t.atr, reader)
 	}
 	return changes
 }
@@ -102,14 +108,25 @@ func (t *Tracker) Absorb(readers []string, pnp string, set []scard.ReaderState) 
 }
 
 func (t *Tracker) apply(reader string, event scard.State, atr string) (Change, bool) {
+	prevState := t.state[reader]
 	t.state[reader] = event &^ scard.StateChanged
 	card := cardOf(event)
 	if card == t.held[reader] {
-		return Change{}, false
+		if card != Present {
+			return Change{}, false
+		}
+		atrChanged := atr != "" && t.atr[reader] != "" && atr != t.atr[reader]
+		countChanged := prevState>>16 != 0 && event>>16 != 0 && prevState>>16 != event>>16
+		if !atrChanged && !countChanged {
+			return Change{}, false
+		}
 	}
 	t.held[reader] = card
 	if card != Present {
 		atr = ""
+		delete(t.atr, reader)
+	} else {
+		t.atr[reader] = atr
 	}
 	return Change{Reader: reader, Card: card, ATR: atr}, true
 }
