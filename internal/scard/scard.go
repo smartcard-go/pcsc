@@ -73,15 +73,15 @@ var ErrUnsupported = fmt.Errorf("PC/SC is not available here: %w", errors.ErrUns
 
 // Backend is the PC/SC API, one call per method. Flag arguments are the
 // platform's SCARD_* values.
-type Backend interface {
+type Backend interface { //nolint:interfacebloat // mirrors the PC/SC WinSCard C API one call per method
 	Caps() Caps
 
 	EstablishContext() (Context, error)
-	ReleaseContext(Context) error
-	Cancel(Context) error
+	ReleaseContext(ctx Context) error
+	Cancel(ctx Context) error
 	// ListReaders names the readers in group, or all of them for "".
 	ListReaders(ctx Context, group string) ([]string, error)
-	ListGroups(Context) ([]string, error)
+	ListGroups(ctx Context) ([]string, error)
 	// GetStatusChange blocks until a reader's state differs from its Current,
 	// filling in every Event, or fails with SCARD_E_TIMEOUT. A negative timeout
 	// waits as long as it takes.
@@ -90,12 +90,12 @@ type Backend interface {
 	// Connect returns the handle and the protocol agreed on.
 	Connect(ctx Context, reader string, share, protocols uint32) (Handle, uint32, error)
 	Disconnect(h Handle, disposition uint32) error
-	BeginTransaction(Handle) error
+	BeginTransaction(h Handle) error
 	EndTransaction(h Handle, disposition uint32) error
 	Transmit(h Handle, protocol uint32, command []byte) ([]byte, error)
 	Control(h Handle, code uint32, in []byte) ([]byte, error)
 	// Attribute reads a SCARD_ATTR_* of the reader or card behind the handle.
 	Attribute(h Handle, id uint32) ([]byte, error)
 	SetAttribute(h Handle, id uint32, value []byte) error
-	Status(Handle) (Status, error)
+	Status(h Handle) (Status, error)
 }

@@ -161,42 +161,49 @@ func (w *watcher) session(ctx context.Context, hctx scard.Context) error {
 			continue
 		}
 
-		timeout := scanInterval
-		if w.pnp != "" {
-			timeout = maxWait
-		}
-		switch err := w.wait(ctx, hctx, timeout, set); {
-		case errors.Is(err, ErrTimeout):
-			gone = false
-			continue
-		case errors.Is(err, ErrCancelled):
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			continue
-		case errors.Is(err, ErrUnknownReader) && w.pnp != "" && !w.pnpProven:
-			w.pnp = "" // an old pcsc-lite rejects the pseudo-reader
-			continue
-		case errors.Is(err, ErrUnknownReader), errors.Is(err, ErrReaderUnavailable):
-			// A reader went mid-wait: list again at once, and pause only if
-			// it keeps happening.
-			if gone {
-				if err := sleep(ctx, pollInterval); err != nil {
-					return err
-				}
-			}
-			gone = true
-			continue
-		case err != nil:
+		ready, err := w.waitStep(ctx, hctx, set, &gone)
+		if err != nil {
 			return err
 		}
-		gone = false
-		w.pnpProven = w.pnpProven || w.pnp != ""
-
+		if !ready {
+			continue
+		}
 		if !w.emit(ctx, w.tracker.Absorb(names, w.pnp, set)) {
 			return errEnded
 		}
 	}
+}
+
+func (w *watcher) waitStep(ctx context.Context, hctx scard.Context, set []scard.ReaderState, gone *bool) (bool, error) {
+	timeout := scanInterval
+	if w.pnp != "" {
+		timeout = maxWait
+	}
+	switch err := w.wait(ctx, hctx, timeout, set); {
+	case errors.Is(err, ErrTimeout):
+		*gone = false
+		return false, nil
+	case errors.Is(err, ErrCancelled):
+		return false, ctx.Err()
+	case errors.Is(err, ErrUnknownReader) && w.pnp != "" && !w.pnpProven:
+		w.pnp = "" // an old pcsc-lite rejects the pseudo-reader
+		return false, nil
+	case errors.Is(err, ErrUnknownReader), errors.Is(err, ErrReaderUnavailable):
+		// A reader went mid-wait: list again at once, and pause only if
+		// it keeps happening.
+		if *gone {
+			if err := sleep(ctx, pollInterval); err != nil {
+				return false, err
+			}
+		}
+		*gone = true
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	*gone = false
+	w.pnpProven = w.pnpProven || w.pnp != ""
+	return true, nil
 }
 
 // establish retries while the service may yet appear: with no readers, and on

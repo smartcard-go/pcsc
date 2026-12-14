@@ -35,8 +35,8 @@ type Conn struct {
 	wake   chan struct{} // closed and replaced when the connection is closed or abandoned
 }
 
-func newConn(c link) *Conn {
-	return &Conn{link: &c, token: make(chan struct{}, 1), wake: make(chan struct{})}
+func newConn(c *link) *Conn {
+	return &Conn{link: c, token: make(chan struct{}, 1), wake: make(chan struct{})}
 }
 
 // Reader is the reader the card is in.

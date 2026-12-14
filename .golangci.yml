@@ -173,6 +173,20 @@ linters:
       - comments
       - std-error-handling
     rules:
+      # Code and internal Failure are established PC/SC error types.
+      - path: errors\.go|internal/scard/scard\.go
+        linters: [ errname ]
+      # Low-level FFI struct layout and bounded platform DWORD conversions.
+      - path: internal/scard/binding\.go
+        linters: [ gosec ]
+        text: "G103|G115"
+      # pcsc.ReaderGroups / pcsc.ReadersIn are context-free public API calls.
+      - path: cmd/pcsc/internal/exercise/checks\.go
+        linters: [ contextcheck ]
+      # observe_test explicitly invokes runtime.GC to test cleanup/finalizer leaks.
+      - path: observe_test\.go
+        linters: [ revive ]
+        text: "call-to-gc"
       - path: example_test\.go
         linters: [ testableexamples ]
       - path: _test\.go

@@ -75,7 +75,7 @@ func (r Reader) Connect(ctx context.Context, opts ...Option) (*Conn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	c := newConn(link{svc: svc, reader: r, cfg: cfg})
+	c := newConn(&link{svc: svc, reader: r, cfg: cfg})
 	// Connecting cannot be interrupted, so a card that arrives late is closed.
 	card, _, err := detach(ctx, func() (*Conn, error) {
 		if err := c.link.open(ctx); err != nil {

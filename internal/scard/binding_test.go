@@ -59,6 +59,7 @@ func TestListReaders(t *testing.T) {
 }
 
 func testListReaders[H handleType, D wordType](t *testing.T, stride int) {
+	t.Helper()
 	multi := []byte("Reader A\x00Reader B\x00\x00")
 	b := newBinding[H, D](stride)
 	b.fn.listReaders = func(_ H, _ *byte, out *byte, n *D) D {
@@ -127,6 +128,7 @@ func TestGetStatusChangeLayout(t *testing.T) {
 // GetStatusChange hands the service an array in the platform's own layout and
 // reads the events back from it.
 func testGetStatusChange[H handleType, D wordType](t *testing.T, stride int) {
+	t.Helper()
 	b := newBinding[H, D](stride)
 	b.fn.getStatusChange = func(_ H, timeout D, states *byte, n D) D {
 		if timeout != 1500 {
@@ -253,6 +255,7 @@ func TestStatus(t *testing.T) {
 
 // Status asks for the lengths first, then for the contents.
 func testStatus[H handleType, D wordType](t *testing.T, stride int) {
+	t.Helper()
 	atr := []byte{0x3B, 0x8F, 0x80, 0x01}
 	name := []byte("Reader A\x00\x00")
 	b := newBinding[H, D](stride)
@@ -437,7 +440,7 @@ func TestAttributeFailures(t *testing.T) {
 func TestListReadersAsksForTheGroup(t *testing.T) {
 	b := newBinding[int32, uint32](strideDarwin)
 	var asked string
-	b.fn.listReaders = func(_ int32, groups *byte, out *byte, n *uint32) uint32 {
+	b.fn.listReaders = func(_ int32, groups, _ *byte, n *uint32) uint32 {
 		if groups != nil {
 			asked = string(view(groups, len("mine\x00\x00")))
 		}
