@@ -61,10 +61,17 @@ func (c *Conn) Do[T any](ctx context.Context, work func(*Tx) (T, error), opts ..
 	return out, nil
 }
 
+// Transact holds the card for the length of work, as [Conn.Do] does when work
+// returns only an error. Having a non-generic method allows *Conn to satisfy
+// transport interfaces such as github.com/smartcard-go/piv.Transport[*Tx].
+func (c *Conn) Transact(ctx context.Context, work func(*Tx) error) error {
+	return c.run(ctx, work, nil)
+}
+
 var errPanicked = errors.New("pcsc: the transaction's work panicked")
 
 func (c *Conn) run(ctx context.Context, work func(*Tx) error, opts []TxOption) error {
-	var cfg txConfig
+	cfg := txConfig{end: c.link.cfg.endWith}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
@@ -165,6 +172,8 @@ func (c *Conn) finish(ctx context.Context, tx *Tx, err error, end Disposition) e
 	if endErr := c.link.end(end); cardGone(err) || endErr != nil {
 		c.link.note(endErr)
 		c.link.drop(ctx)
+	} else if end != Leave {
+		c.link.fresh = true
 	}
 	c.release()
 	return err
@@ -275,6 +284,7 @@ func (c *Conn) exchange(ctx context.Context, op string, request []byte, call fun
 
 	returned := make(chan struct{})
 	reply, gaveUp, err := detach(bounded, func() ([]byte, error) {
+		defer clear(request)
 		if !c.link.debugging(ctx) {
 			return call(c.link)
 		}

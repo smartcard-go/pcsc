@@ -27,7 +27,6 @@ linters:
     - usestdlibvars
     - gocritic
     - revive
-    - depguard
     - misspell
     - nolintlint
     - thelper
@@ -61,16 +60,16 @@ linters:
     - gomoddirectives
     - nakedret
     - nestif
+    - iface
+    - interfacebloat
+    - inamedparam
+    - embeddedstructfieldcheck
+    - gochecknoinits
+    - musttag
+    - exptostd
+    - errchkjson
+    - godot
   settings:
-    depguard:
-      rules:
-        test-support:
-          files:
-            - "!$test"
-            - "!**/pcsctest/*.go"
-          deny:
-            - pkg: github.com/smartcard-go/pcsc/internal/scardtest
-              desc: test support, for _test.go files and the public pcsctest only
     gocognit:
       min-complexity: 30
     nestif:
@@ -83,6 +82,8 @@ linters:
       no-mixed-args: true
       kv-only: true
       context: scope
+    staticcheck:
+      checks: ["all"]
     govet:
       enable-all: true
       disable:
@@ -124,12 +125,46 @@ linters:
         - name: unreachable-code
         - name: var-declaration
         - name: var-naming
-    thelper:
-      test:
-        # The platform-generic bodies in internal/scard take a *testing.T but are
-        # test bodies, not helpers: Helper() would point their failures at the
-        # call and not at the line that failed.
-        begin: false
+        - name: unused-parameter
+        - name: unused-receiver
+        - name: early-return
+        - name: unnecessary-stmt
+        - name: confusing-results
+        - name: deep-exit
+        - name: defer
+        - name: import-shadowing
+        - name: modifies-value-receiver
+        - name: struct-tag
+        - name: unconditional-recursion
+        - name: identical-branches
+        - name: use-any
+        - name: datarace
+        - name: waitgroup-by-value
+        - name: atomic
+        - name: bool-literal-in-expr
+        - name: constant-logical-expr
+        - name: empty-block
+        - name: optimize-operands-order
+        - name: redundant-import-alias
+        - name: useless-break
+        - name: unexported-naming
+        - name: string-of-int
+        - name: range-val-address
+        - name: range-val-in-closure
+        - name: get-return
+        - name: errorf
+        - name: if-return
+        - name: empty-lines
+        - name: duplicated-imports
+        - name: call-to-gc
+        - name: unnecessary-format
+        - name: use-errors-new
+        - name: redundant-test-main-exit
+        - name: enforce-map-style
+        - name: enforce-slice-style
+        - name: comment-spacings
+        - name: filename-format
+        - name: max-control-nesting
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -138,20 +173,10 @@ linters:
       - comments
       - std-error-handling
     rules:
-      - path: internal/scard/
-        linters: [ gosec ]
-        text: "G103|G115"
-      - path: internal/exercise/
-        linters: [ gosec ]
-        text: "G404"
-      - linters: [ errname ]
-        text: "`Code`|`Failure`"
       - path: example_test\.go
         linters: [ testableexamples ]
       - path: _test\.go
-        linters: [ gocognit ]
-      - path: _test\.go|internal/scardtest/
-        linters: [ gosec, forcetypeassert, unparam, gocritic ]
+        linters: [ gocognit, gosec, forcetypeassert, unparam, gocritic ]
 
 formatters:
   enable:

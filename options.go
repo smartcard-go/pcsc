@@ -14,6 +14,7 @@ type config struct {
 	share           ShareMode
 	protocols       Protocols
 	closeWith       Disposition
+	endWith         Disposition
 	payloads        bool
 }
 
@@ -38,6 +39,10 @@ func WithProtocols(p Protocols) Option { return func(c *config) { c.protocols = 
 // WithCloseDisposition sets what [Conn.Close] does to the card, [Leave] by
 // default.
 func WithCloseDisposition(d Disposition) Option { return func(c *config) { c.closeWith = d } }
+
+// WithEndDisposition sets the default disposition when a transaction ends,
+// [Leave] by default. [EndWith] overrides it for an individual [Conn.Do] call.
+func WithEndDisposition(d Disposition) Option { return func(c *config) { c.endWith = d } }
 
 // WithExchangeTimeout bounds each exchange; zero waits indefinitely. A command
 // cannot be canceled, so one that times out leaves the connection abandoned until it

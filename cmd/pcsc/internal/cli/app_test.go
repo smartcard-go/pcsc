@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -6,14 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"os"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/urfave/cli/v3"
 
 	"github.com/smartcard-go/pcsc"
 	"github.com/smartcard-go/pcsc/cmd/pcsc/internal/version"
@@ -21,28 +18,34 @@ import (
 
 var errReachedService = errors.New("a test reached the card service")
 
-// TestMain keeps every test off the real service: a command that gets as far as
-// waiting for a card fails the test, where it would otherwise talk to hardware.
-func TestMain(m *testing.M) {
-	awaitCard = func(context.Context, *cli.Command) (pcsc.Reader, error) {
-		return "", errReachedService
-	}
-	watchEvents = func(context.Context) iter.Seq2[pcsc.Event, error] {
-		return func(yield func(pcsc.Event, error) bool) { yield(pcsc.Event{}, errReachedService) }
-	}
-	os.Exit(m.Run())
-}
-
-func execute(t *testing.T, args ...string) (out string, err error) {
+func execute(t *testing.T, configure func(*App), args ...string) (string, error) {
 	t.Helper()
 	var buf bytes.Buffer
-	app := newApp()
-	app.Writer, app.ErrWriter = &buf, &buf
-	err = app.Run(context.Background(), append([]string{"pcsc"}, args...))
+	app := &App{
+		Out:    &buf,
+		Err:    &buf,
+		Getenv: func(string) string { return "" },
+		AwaitCard: func(context.Context) (pcsc.Reader, error) {
+			return "", errReachedService
+		},
+		Watch: func(context.Context) iter.Seq2[pcsc.Event, error] {
+			return func(yield func(pcsc.Event, error) bool) { yield(pcsc.Event{}, errReachedService) }
+		},
+		Readers: func(context.Context) ([]pcsc.Reader, error) {
+			return nil, errReachedService
+		},
+	}
+	if configure != nil {
+		configure(app)
+	}
+	cmd := app.NewRootCmd()
+	cmd.SetArgs(args)
+	err := cmd.ExecuteContext(t.Context())
 	return buf.String(), err
 }
 
 func TestParseHex(t *testing.T) {
+	t.Parallel()
 	got, err := parseHex([]string{"00 A4 04 00", "00ca015f", "  "})
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +63,8 @@ func TestParseHex(t *testing.T) {
 }
 
 func TestHelpNamesTheCommands(t *testing.T) {
-	out, err := execute(t, "--help")
+	t.Parallel()
+	out, err := execute(t, nil, "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,20 +80,20 @@ func TestHelpNamesTheCommands(t *testing.T) {
 	}
 }
 
-// watch prints every event with the time it was seen, or only one reader's when
-// asked, and passes on a failure of the watch.
 func TestWatchPrintsEachEventWithItsTime(t *testing.T) {
+	t.Parallel()
 	sent := []pcsc.Event{
 		{Reader: "A", State: pcsc.CardPresent, ATR: "\x3B\x00"},
 		{Reader: "B", State: pcsc.CardUnresponsive},
 		{Reader: "A", State: pcsc.CardEmpty},
 	}
-	defer func(saved func(context.Context) iter.Seq2[pcsc.Event, error]) { watchEvents = saved }(watchEvents)
-	watchEvents = func(context.Context) iter.Seq2[pcsc.Event, error] {
-		return func(yield func(pcsc.Event, error) bool) {
-			for _, ev := range sent {
-				if !yield(ev, nil) {
-					return
+	withEvents := func(a *App) {
+		a.Watch = func(context.Context) iter.Seq2[pcsc.Event, error] {
+			return func(yield func(pcsc.Event, error) bool) {
+				for _, ev := range sent {
+					if !yield(ev, nil) {
+						return
+					}
 				}
 			}
 		}
@@ -107,14 +111,14 @@ func TestWatchPrintsEachEventWithItsTime(t *testing.T) {
 		return events
 	}
 
-	out, err := execute(t, "watch")
+	out, err := execute(t, withEvents, "watch")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := said(out), []string{"A: card present, ATR 3B00", "B: a card is in the reader but does not respond", "A: card removed"}; !slices.Equal(got, want) {
 		t.Errorf("watch said %q, want %q", got, want)
 	}
-	out, err = execute(t, "--reader", "A", "watch")
+	out, err = execute(t, withEvents, "--reader", "A", "watch")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,12 +128,14 @@ func TestWatchPrintsEachEventWithItsTime(t *testing.T) {
 }
 
 func TestWatchPassesOnItsFailure(t *testing.T) {
-	if _, err := execute(t, "watch"); !errors.Is(err, errReachedService) {
+	t.Parallel()
+	if _, err := execute(t, nil, "watch"); !errors.Is(err, errReachedService) {
 		t.Errorf("watch = %v, want the watch's failure", err)
 	}
 }
 
 func TestTheReportSaysWhatMadeIt(t *testing.T) {
+	t.Parallel()
 	got := built()
 	for _, want := range []string{"pcsc ", version.Read().String(), runtime.Version(), runtime.GOOS + "/" + runtime.GOARCH} {
 		if !strings.Contains(got, want) {
@@ -139,14 +145,16 @@ func TestTheReportSaysWhatMadeIt(t *testing.T) {
 }
 
 func TestCheckIsTheDefaultCommand(t *testing.T) {
+	t.Parallel()
 	for name, args := range map[string][]string{"no arguments": nil, "a root flag first": {"--wait", "1s"}} {
-		if _, err := execute(t, args...); !errors.Is(err, errReachedService) {
+		if _, err := execute(t, nil, args...); !errors.Is(err, errReachedService) {
 			t.Errorf("%s: %v, want check to have gone looking for a card", name, err)
 		}
 	}
 }
 
 func TestBadInputIsRefusedBeforeTheServiceIsUsed(t *testing.T) {
+	t.Parallel()
 	for name, args := range map[string][]string{
 		"send without a command":             {"send"},
 		"send of non-hex":                    {"send", "zz"},
@@ -155,7 +163,7 @@ func TestBadInputIsRefusedBeforeTheServiceIsUsed(t *testing.T) {
 		"a negative wait":                    {"--wait=-1s", "list"},
 		"an unknown command":                 {"nonesuch"},
 	} {
-		_, err := execute(t, args...)
+		_, err := execute(t, nil, args...)
 		switch {
 		case err == nil:
 			t.Errorf("%s: no error", name)
@@ -172,6 +180,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errClosed }
 var errClosed = errors.New("closed pipe")
 
 func TestAReportKeepsItsFirstWriteFailure(t *testing.T) {
+	t.Parallel()
 	r := &report{w: failingWriter{}}
 	_, _ = r.Write([]byte("a"))
 	_, _ = r.Write([]byte("b"))
@@ -188,13 +197,15 @@ func TestAReportKeepsItsFirstWriteFailure(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	out, err := execute(t, "--version")
+	t.Parallel()
+	out, err := execute(t, nil, "--version")
 	if err != nil || !strings.Contains(out, "pcsc version "+version.Read().String()) {
 		t.Errorf("--version = %q, %v", out, err)
 	}
 }
 
 func TestExplainSaysWhatAFailureToReachACardMeans(t *testing.T) {
+	t.Parallel()
 	wrapped := func(c pcsc.Code) error {
 		return fmt.Errorf("connect to %q: %w", "R", &pcsc.Error{Op: "connect", Code: c})
 	}
@@ -208,7 +219,7 @@ func TestExplainSaysWhatAFailureToReachACardMeans(t *testing.T) {
 		{wrapped(pcsc.ErrUnpoweredCard), "is not powered"},
 		{wrapped(pcsc.ErrUnsupportedCard), "cannot use"},
 		{wrapped(pcsc.ErrSharingViolation), "another application"},
-		{wrapped(pcsc.ErrNoService), "smart card service not running"}, // not ours to reword
+		{wrapped(pcsc.ErrNoService), "smart card service not running"},
 		{errors.New("boom"), "boom"},
 	} {
 		if got := explain(tc.err); !strings.Contains(got, tc.want) {
@@ -221,6 +232,7 @@ func TestExplainSaysWhatAFailureToReachACardMeans(t *testing.T) {
 }
 
 func TestNotingSaysAloudWhyACardCannotBeUsed(t *testing.T) {
+	t.Parallel()
 	sent := []pcsc.Event{
 		{Reader: "A", State: pcsc.CardEmpty},
 		{Reader: "B", State: pcsc.CardUnresponsive},
@@ -258,7 +270,6 @@ func TestNotingSaysAloudWhyACardCannotBeUsed(t *testing.T) {
 		}
 	}
 
-	// Stopping early stops what feeds it.
 	pulled := 0
 	counted := func(yield func(pcsc.Event, error) bool) {
 		for range 5 {

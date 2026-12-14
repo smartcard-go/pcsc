@@ -170,7 +170,10 @@ func (w *watcher) session(ctx context.Context, hctx scard.Context) error {
 			gone = false
 			continue
 		case errors.Is(err, ErrCancelled):
-			return ctx.Err()
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			continue
 		case errors.Is(err, ErrUnknownReader) && w.pnp != "" && !w.pnpProven:
 			w.pnp = "" // an old pcsc-lite rejects the pseudo-reader
 			continue
