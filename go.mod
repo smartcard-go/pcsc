@@ -1,6 +1,6 @@
 module github.com/smartcard-go/pcsc
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/ebitengine/purego v0.11.3
@@ -12,3 +12,5 @@ require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect
 )
+
+godebug tlskex=no256ecc
