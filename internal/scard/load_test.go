@@ -22,3 +22,14 @@ func TestLoadBindsEveryEntryPoint(t *testing.T) {
 		t.Fatal("Load returned no backend")
 	}
 }
+
+func BenchmarkRealCall(b *testing.B) {
+	be, err := Load()
+	if err != nil {
+		b.Skipf("no PC/SC library here: %v", err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = be.ReleaseContext(0)
+	}
+}
